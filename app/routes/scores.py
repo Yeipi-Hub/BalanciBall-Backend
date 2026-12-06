@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from google.cloud import firestore
+from app.auth import get_current_user
 from app.firebase_db import get_firestore_client
 from app.models import ScoreCreate, ScoreResponse
 
@@ -9,13 +10,17 @@ COLLECTION_NAME = "scores"
 
 
 @router.post("", response_model=ScoreResponse, status_code=status.HTTP_201_CREATED)
-def create_score(payload: ScoreCreate):
+def create_score(
+    payload: ScoreCreate,
+    current_user: dict = Depends(get_current_user),
+):
     try:
         db = get_firestore_client()
         now = datetime.now(timezone.utc)
 
         doc_data = {
-            "player_name": payload.player_name.strip(),
+            "user_id": current_user["user_id"],
+            "player_name": current_user["username"],
             "score": payload.score,
             "level_reached": payload.level_reached,
             "duration_sec": round(payload.duration_sec, 2),
@@ -34,7 +39,10 @@ def create_score(payload: ScoreCreate):
 
 
 @router.get("", response_model=list[ScoreResponse])
-def list_scores(limit: int = Query(default=10, ge=1, le=50)):
+def list_scores(
+    limit: int = Query(default=10, ge=1, le=50),
+    current_user: dict = Depends(get_current_user),
+):
     try:
         db = get_firestore_client()
         docs = (
